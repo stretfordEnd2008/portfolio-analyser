@@ -17,6 +17,7 @@ import {
 import AnalystChat from "./analystChat.jsx";
 import RiskAnalytics from "./riskAnalytics.jsx";
 import ForecasterBacktest from "./ForecasterBacktest.jsx";
+import MarketDataSearch from "./MarketDataSearch.jsx";
 import "./appInterface.css";
 import "./premium.css";
 
@@ -48,23 +49,10 @@ function FormattedBriefing({text, emptyText}) {
     );
 }
 
-function formatObservationDate(value) {
-    if (typeof value === "number") return new Date(value * 1000).toLocaleString();
-    return value || "Provider timestamp unavailable";
-}
-
 export default function App() {
     const [portfolio, setPortfolio] = useState({});
     const [watchlist, setWatchlist] = useState({});
     const [markets, setMarkets] = useState({});
-    const [marketProviders, setMarketProviders] = useState([]);
-    const [marketDataSource, setMarketDataSource] = useState("yahoo");
-    const [marketAssetClass, setMarketAssetClass] = useState("equity");
-    const [marketSymbol, setMarketSymbol] = useState("AAPL");
-    const [marketCurrency, setMarketCurrency] = useState("USD");
-    const [marketDataResult, setMarketDataResult] = useState(null);
-    const [marketDataError, setMarketDataError] = useState("");
-    const [marketDataLoading, setMarketDataLoading] = useState(false);
     const [query, setQuery] = useState("");
     const [searchResults, setSearchResults] = useState([]);
     const [targetList, setTargetList] = useState("Watchlist");
@@ -76,12 +64,8 @@ export default function App() {
     const [scanError, setScanError] = useState("");
     const [lastUpdated, setLastUpdated] = useState(null);
 
-    // Tab & Chart State
-    const [activeTab, setActiveTab] = useState("news"); // "news" | "charts" | "portfolio" | "forecaster" | "chat"
-    const [chartTicker, setChartTicker] = useState("SAP.DE");
-    const [chartPeriod, setChartPeriod] = useState("1mo");
-    const [chartData, setChartData] = useState([]);
-    const [chartLoading, setChartLoading] = useState(false);
+    // Tab State
+    const [activeTab, setActiveTab] = useState("news");
 
     // Portfolio Overview, History, Alerts, Risk Appetite & Optimizer State
     const [portfolioOverview, setPortfolioOverview] = useState(null);
@@ -117,39 +101,11 @@ export default function App() {
             .then((r) => r.json())
             .then((data) => setMarkets(data.markets || {}));
 
-        fetch(`${API}/market-data/providers`)
-            .then((r) => r.json())
-            .then((data) => setMarketProviders(data.providers || []))
-            .catch(() => setMarketDataError("Could not load market-data providers."));
-
         fetch(`${API}/alerts`)
             .then((r) => r.json())
             .then((data) => setAlerts(data.alerts || []))
             .catch(() => {});
     }, []);
-
-    const compatibleMarketProviders = marketProviders.filter((provider) =>
-        provider.asset_classes.includes(marketAssetClass)
-    );
-    const activeMarketDataSource = compatibleMarketProviders.some(
-        (provider) => provider.id === marketDataSource
-    ) ? marketDataSource : (compatibleMarketProviders[0]?.id || "");
-
-    useEffect(() => {
-        if (activeMarketDataSource && activeMarketDataSource !== marketDataSource) {
-            setMarketDataSource(activeMarketDataSource);
-        }
-    }, [activeMarketDataSource, marketDataSource]);
-
-    useEffect(() => {
-        if (activeTab !== "charts" || !chartTicker) return;
-        setChartLoading(true);
-        fetch(`${API}/chart/${encodeURIComponent(chartTicker)}?period=${chartPeriod}`)
-            .then((r) => r.json())
-            .then((data) => setChartData(data.points || []))
-            .catch(() => setChartData([]))
-            .finally(() => setChartLoading(false));
-    }, [activeTab, chartTicker, chartPeriod]);
 
     useEffect(() => {
         if (activeTab !== "portfolio") return;
@@ -229,30 +185,6 @@ export default function App() {
             setScanError(`Scan failed: ${err.message}`);
         } finally {
             setLoading(false);
-        }
-    };
-
-    const loadMarketData = async (event) => {
-        event.preventDefault();
-        if (!marketSymbol.trim() || !activeMarketDataSource) return;
-        setMarketDataLoading(true);
-        setMarketDataError("");
-        setMarketDataResult(null);
-        try {
-            const params = new URLSearchParams({
-                provider: activeMarketDataSource,
-                asset_class: marketAssetClass,
-                symbol: marketSymbol.trim(),
-                currency: marketCurrency,
-            });
-            const response = await fetch(`${API}/market-data/quote?${params}`);
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.detail || `Backend HTTP ${response.status}`);
-            setMarketDataResult(data);
-        } catch (err) {
-            setMarketDataError(err.message || "Market data request failed.");
-        } finally {
-            setMarketDataLoading(false);
         }
     };
 
@@ -375,14 +307,6 @@ export default function App() {
                         onClick={() => setActiveTab("news")}
                     >
                         NEWS &amp; BRIEFING
-                    </button>
-                    <button
-                        role="tab"
-                        aria-selected={activeTab === "charts"}
-                        className={`hud-nav-tab ${activeTab === "charts" ? "active" : ""}`}
-                        onClick={() => setActiveTab("charts")}
-                    >
-                        STOCK CHARTS
                     </button>
                     <button
                         role="tab"
@@ -624,207 +548,8 @@ export default function App() {
                 </div>
             )}
 
-            {/* TAB 2: STOCK CHARTS */}
-            {activeTab === "charts" && (
-                <section className="hud-panel">
-                    <div className="section-header-row" style={{marginBottom: "16px"}}>
-                        <h2 className="section-heading">EQUITY PERFORMANCE — {chartTicker}</h2>
-                    </div>
-
-                    <div style={{
-                        display: "flex",
-                        gap: "12px",
-                        flexWrap: "wrap",
-                        marginBottom: "18px",
-                        alignItems: "center"
-                    }}>
-                        <select
-                            style={{width: "auto", minWidth: "260px", marginBottom: 0}}
-                            value={chartTicker}
-                            onChange={(e) => setChartTicker(e.target.value)}
-                        >
-                            {[...portfolioCompanies, ...watchlistCompanies].map(([t, info]) => (
-                                <option key={t} value={t}>
-                                    {t} — {info.name}
-                                </option>
-                            ))}
-                            {Object.entries(markets).map(([t, m]) => (
-                                <option key={t} value={t}>
-                                    {t} — {m.name}
-                                </option>
-                            ))}
-                        </select>
-
-                        <div className="period-pills">
-                            {["1d", "5d", "1mo", "3mo", "6mo", "1y", "5y", "max"].map((p) => (
-                                <button
-                                    key={p}
-                                    className={`period-pill ${chartPeriod === p ? "active" : ""}`}
-                                    onClick={() => setChartPeriod(p)}
-                                >
-                                    {p.toUpperCase()}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    {chartLoading ? (
-                        <p className="muted">Loading {chartTicker} chart...</p>
-                    ) : chartData.length === 0 ? (
-                        <p className="muted">No chart data available for {chartTicker}.</p>
-                    ) : (
-                        <div style={{width: "100%", height: "420px"}}>
-                            <ResponsiveContainer width="100%" height="100%">
-                                <AreaChart data={chartData}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)"/>
-                                    <XAxis dataKey="date" stroke="#667085" tick={{fontSize: 11}}/>
-                                    <YAxis domain={["auto", "auto"]} stroke="#667085" tick={{fontSize: 11}}/>
-                                    <Tooltip contentStyle={TOOLTIP_STYLE}/>
-                                    <Area
-                                        type="monotone"
-                                        dataKey="close"
-                                        stroke="#c9a96e"
-                                        strokeWidth={2}
-                                        fill="rgba(201, 169, 110, 0.14)"
-                                    />
-                                </AreaChart>
-                            </ResponsiveContainer>
-                        </div>
-                    )}
-                </section>
-            )}
-
             {activeTab === "market-data" && (
-                <section className="hud-panel">
-                    <div className="section-header-row" style={{marginBottom: "16px"}}>
-                        <h2 className="section-heading">FREE MARKET DATA SOURCES</h2>
-                        <span className="section-count">{compatibleMarketProviders.length} SOURCES</span>
-                    </div>
-                    <p className="muted">
-                        Select a provider and enter its symbol or series ID. Availability and freshness vary by market and source.
-                    </p>
-                    <form
-                        onSubmit={loadMarketData}
-                        style={{
-                            display: "flex",
-                            gap: "12px",
-                            flexWrap: "wrap",
-                            alignItems: "end",
-                            marginBottom: "18px",
-                        }}
-                    >
-                        <label className="market-data-field">
-                            <span className="market-name">MARKET</span>
-                            <select value={marketAssetClass} onChange={(e) => setMarketAssetClass(e.target.value)}>
-                                <option value="equity">Stocks</option>
-                                <option value="etf">ETFs</option>
-                                <option value="index">Indices</option>
-                                <option value="fx">FX</option>
-                                <option value="crypto">Crypto</option>
-                                <option value="commodity">Commodities</option>
-                                <option value="bond_rates">Rates &amp; bonds</option>
-                                <option value="macro">Economic series</option>
-                            </select>
-                        </label>
-                        <label className="market-data-field">
-                            <span className="market-name">DATA SOURCE</span>
-                            <select
-                                value={activeMarketDataSource}
-                                onChange={(e) => setMarketDataSource(e.target.value)}
-                            >
-                                {compatibleMarketProviders.map((provider) => (
-                                    <option key={provider.id} value={provider.id}>
-                                        {provider.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                        <label className="market-data-field">
-                            <span className="market-name">SYMBOL / SERIES ID</span>
-                            <input
-                                value={marketSymbol}
-                                onChange={(e) => setMarketSymbol(e.target.value)}
-                                placeholder="e.g. AAPL, EURUSD, bitcoin, DGS10, SOFR"
-                            />
-                        </label>
-                        {activeMarketDataSource === "coingecko" && (
-                            <label className="market-data-field">
-                                <span className="market-name">QUOTE CURRENCY</span>
-                                <input
-                                    value={marketCurrency}
-                                    onChange={(e) => setMarketCurrency(e.target.value.toUpperCase())}
-                                    maxLength={8}
-                                />
-                            </label>
-                        )}
-                        <button className="btn-execute" type="submit" disabled={marketDataLoading || !activeMarketDataSource}>
-                            {marketDataLoading ? "LOADING..." : "GET MARKET DATA"}
-                        </button>
-                    </form>
-
-                    {activeMarketDataSource && (
-                        <p className="muted">
-                            {compatibleMarketProviders.find((provider) => provider.id === activeMarketDataSource)?.description}
-                            {(() => {
-                                const source = compatibleMarketProviders.find((provider) => provider.id === activeMarketDataSource);
-                                if (source?.credential_env && !source.configured) {
-                                    return ` Configure ${source.credential_env} in the backend environment to use this source.`;
-                                }
-                                return "";
-                            })()}
-                        </p>
-                    )}
-                    <p className="muted">
-                        Examples: Yahoo/Alpha Vantage ticker symbols such as AAPL or EURUSD; CoinGecko IDs such as bitcoin;
-                        FRED series such as DGS10 or CPIAUCSL; New York Fed codes SOFR/EFFR/OBFR/TGCR/BGCR; Treasury names
-                        such as Treasury Bills or Canada-Dollar.
-                    </p>
-                    {marketDataError && (
-                        <div className="hud-panel down" role="alert" style={{padding: "12px 16px", marginBottom: "16px"}}>
-                            {marketDataError}
-                        </div>
-                    )}
-                    {marketDataResult && (
-                        <div>
-                            <div className="macro-grid">
-                                <article className="hud-panel">
-                                    <div className="market-name">LATEST {marketDataResult.asset_class === "bond_rates" ? "OBSERVATION" : "PRICE"}</div>
-                                    <div className="market-val" style={{fontSize: "1.5rem", margin: "8px 0"}}>
-                                        {marketDataResult.quote.price} {marketDataResult.quote.currency}
-                                    </div>
-                                    <div className="muted">
-                                        {marketDataResult.provider} · {marketDataResult.symbol} · {formatObservationDate(marketDataResult.quote.as_of)}
-                                    </div>
-                                    {marketDataResult.quote.change_pct != null && (
-                                        <div className={marketDataResult.quote.change_pct >= 0 ? "up" : "down"} style={{marginTop: "6px"}}>
-                                            {marketDataResult.quote.change_pct >= 0 ? "+" : ""}{marketDataResult.quote.change_pct}%
-                                        </div>
-                                    )}
-                                </article>
-                            </div>
-                            <p className="muted" style={{marginTop: "12px"}}>{marketDataResult.note}</p>
-                            {marketDataResult.points.length > 0 && (
-                                <div style={{width: "100%", height: "360px", marginTop: "14px"}}>
-                                    <ResponsiveContainer width="100%" height="100%">
-                                        <AreaChart data={marketDataResult.points}>
-                                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)"/>
-                                            <XAxis dataKey="date" stroke="#667085" tick={{fontSize: 11}}/>
-                                            <YAxis domain={["auto", "auto"]} stroke="#667085" tick={{fontSize: 11}}/>
-                                            <Tooltip contentStyle={TOOLTIP_STYLE}/>
-                                            <Area
-                                                type="monotone"
-                                                dataKey="close"
-                                                stroke="#c9a96e"
-                                                strokeWidth={2}
-                                                fill="rgba(201, 169, 110, 0.14)"
-                                            />
-                                        </AreaChart>
-                                    </ResponsiveContainer>
-                                </div>
-                            )}
-                        </div>
-                    )}
-                </section>
+                <MarketDataSearch apiBase={API}/>
             )}
 
             {/* TAB 3: PORTFOLIO */}
