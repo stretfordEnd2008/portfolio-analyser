@@ -17,6 +17,7 @@ import {
 import AnalystChat from "./analystChat.jsx";
 import RiskAnalytics from "./riskAnalytics.jsx";
 import ForecasterBacktest from "./ForecasterBacktest.jsx";
+import MarketDataSearch from "./MarketDataSearch.jsx";
 import "./appInterface.css";
 import "./premium.css";
 
@@ -48,22 +49,10 @@ function FormattedBriefing({text, emptyText}) {
     );
 }
 
-function formatObservationDate(value) {
-    if (typeof value === "number") return new Date(value * 1000).toLocaleString();
-    return value || "Provider timestamp unavailable";
-}
-
 export default function App() {
     const [portfolio, setPortfolio] = useState({});
     const [watchlist, setWatchlist] = useState({});
     const [markets, setMarkets] = useState({});
-    const [marketProviders, setMarketProviders] = useState([]);
-    const [marketAssetClass, setMarketAssetClass] = useState("equity");
-    const [marketSymbol, setMarketSymbol] = useState("AAPL");
-    const [marketCurrency, setMarketCurrency] = useState("USD");
-    const [marketDataResult, setMarketDataResult] = useState(null);
-    const [marketDataError, setMarketDataError] = useState("");
-    const [marketDataLoading, setMarketDataLoading] = useState(false);
     const [query, setQuery] = useState("");
     const [searchResults, setSearchResults] = useState([]);
     const [targetList, setTargetList] = useState("Watchlist");
@@ -112,20 +101,11 @@ export default function App() {
             .then((r) => r.json())
             .then((data) => setMarkets(data.markets || {}));
 
-        fetch(`${API}/market-data/providers`)
-            .then((r) => r.json())
-            .then((data) => setMarketProviders(data.providers || []))
-            .catch(() => setMarketDataError("Could not load market-data providers."));
-
         fetch(`${API}/alerts`)
             .then((r) => r.json())
             .then((data) => setAlerts(data.alerts || []))
             .catch(() => {});
     }, []);
-
-    const compatibleMarketProviders = marketProviders.filter((provider) =>
-        provider.asset_classes.includes(marketAssetClass)
-    );
 
     useEffect(() => {
         if (activeTab !== "portfolio") return;
@@ -205,29 +185,6 @@ export default function App() {
             setScanError(`Scan failed: ${err.message}`);
         } finally {
             setLoading(false);
-        }
-    };
-
-    const loadMarketData = async (event) => {
-        event.preventDefault();
-        if (!marketSymbol.trim()) return;
-        setMarketDataLoading(true);
-        setMarketDataError("");
-        setMarketDataResult(null);
-        try {
-            const params = new URLSearchParams({
-                asset_class: marketAssetClass,
-                symbol: marketSymbol.trim(),
-                currency: marketCurrency,
-            });
-            const response = await fetch(`${API}/market-data/search?${params}`);
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.detail || `Backend HTTP ${response.status}`);
-            setMarketDataResult(data);
-        } catch (err) {
-            setMarketDataError(err.message || "Market data request failed.");
-        } finally {
-            setMarketDataLoading(false);
         }
     };
 
@@ -592,133 +549,7 @@ export default function App() {
             )}
 
             {activeTab === "market-data" && (
-                <section className="hud-panel">
-                    <div className="section-header-row" style={{marginBottom: "16px"}}>
-                        <h2 className="section-heading">FREE MARKET DATA SOURCES</h2>
-                        <span className="section-count">{compatibleMarketProviders.length} SOURCES</span>
-                    </div>
-                    <p className="muted">
-                        Enter a symbol or series ID to search every compatible source. Availability, coverage, and freshness vary by market and provider.
-                    </p>
-                    <form
-                        onSubmit={loadMarketData}
-                        style={{
-                            display: "flex",
-                            gap: "12px",
-                            flexWrap: "wrap",
-                            alignItems: "end",
-                            marginBottom: "18px",
-                        }}
-                    >
-                        <label className="market-data-field">
-                            <span className="market-name">MARKET</span>
-                            <select value={marketAssetClass} onChange={(e) => setMarketAssetClass(e.target.value)}>
-                                <option value="equity">Stocks</option>
-                                <option value="etf">ETFs</option>
-                                <option value="index">Indices</option>
-                                <option value="fx">FX</option>
-                                <option value="crypto">Crypto</option>
-                                <option value="commodity">Commodities</option>
-                                <option value="bond_rates">Rates &amp; bonds</option>
-                                <option value="macro">Economic series</option>
-                            </select>
-                        </label>
-                        <label className="market-data-field">
-                            <span className="market-name">SYMBOL / SERIES ID</span>
-                            <input
-                                value={marketSymbol}
-                                onChange={(e) => setMarketSymbol(e.target.value)}
-                                placeholder="e.g. AAPL, EURUSD, bitcoin, DGS10, SOFR"
-                            />
-                        </label>
-                        {marketAssetClass === "crypto" && (
-                            <label className="market-data-field">
-                                <span className="market-name">QUOTE CURRENCY</span>
-                                <input
-                                    value={marketCurrency}
-                                    onChange={(e) => setMarketCurrency(e.target.value.toUpperCase())}
-                                    maxLength={8}
-                                />
-                            </label>
-                        )}
-                        <button className="btn-execute" type="submit" disabled={marketDataLoading}>
-                            {marketDataLoading ? "SEARCHING SOURCES..." : "GET MARKET DATA"}
-                        </button>
-                    </form>
-
-                    <p className="muted">
-                        Examples: Yahoo/Alpha Vantage ticker symbols such as AAPL or EURUSD; CoinGecko IDs such as bitcoin;
-                        FRED series such as DGS10 or CPIAUCSL; New York Fed codes SOFR/EFFR/OBFR/TGCR/BGCR; Treasury names
-                        such as Treasury Bills or Canada-Dollar.
-                    </p>
-                    {marketDataError && (
-                        <div className="hud-panel down" role="alert" style={{padding: "12px 16px", marginBottom: "16px"}}>
-                            {marketDataError}
-                        </div>
-                    )}
-                    {marketDataResult && (
-                        <div>
-                            <h3 className="panel-label">PROVIDER STATUS</h3>
-                            <div role="status" style={{marginBottom: "16px"}}>
-                                {marketDataResult.sources.map((source) => (
-                                    <p className={source.status === "success" ? "up" : "muted"} key={source.id}>
-                                        <strong>{source.name}:</strong>{" "}
-                                        {source.status === "success" ? "data retrieved" : source.detail}
-                                    </p>
-                                ))}
-                            </div>
-                            {marketDataResult.results.length > 0 && (
-                                <>
-                                    <h3 className="panel-label">MATCHING RESULTS</h3>
-                                    <div className="macro-grid">
-                                        {marketDataResult.results.map((result) => (
-                                            <article className="hud-panel" key={result.provider}>
-                                                <div className="market-name">
-                                                    LATEST {result.asset_class === "bond_rates" ? "OBSERVATION" : "PRICE"}
-                                                </div>
-                                                <div className="market-val" style={{fontSize: "1.5rem", margin: "8px 0"}}>
-                                                    {result.quote.price} {result.quote.currency}
-                                                </div>
-                                                <div className="muted">
-                                                    {result.provider} · {result.symbol} · {formatObservationDate(result.quote.as_of)}
-                                                </div>
-                                                {result.quote.change_pct != null && (
-                                                    <div className={result.quote.change_pct >= 0 ? "up" : "down"} style={{marginTop: "6px"}}>
-                                                        {result.quote.change_pct >= 0 ? "+" : ""}{result.quote.change_pct}%
-                                                    </div>
-                                                )}
-                                            </article>
-                                        ))}
-                                    </div>
-                                    {marketDataResult.results.map((result) => (
-                                        <div key={`${result.provider}-details`}>
-                                            <p className="muted" style={{marginTop: "12px"}}>{result.note}</p>
-                                            {result.points.length > 0 && (
-                                                <div style={{width: "100%", height: "360px", marginTop: "14px"}}>
-                                                    <ResponsiveContainer width="100%" height="100%">
-                                                        <AreaChart data={result.points}>
-                                                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)"/>
-                                                            <XAxis dataKey="date" stroke="#667085" tick={{fontSize: 11}}/>
-                                                            <YAxis domain={["auto", "auto"]} stroke="#667085" tick={{fontSize: 11}}/>
-                                                            <Tooltip contentStyle={TOOLTIP_STYLE}/>
-                                                            <Area
-                                                                type="monotone"
-                                                                dataKey="close"
-                                                                stroke="#c9a96e"
-                                                                strokeWidth={2}
-                                                                fill="rgba(201, 169, 110, 0.14)"
-                                                            />
-                                                        </AreaChart>
-                                                    </ResponsiveContainer>
-                                                </div>
-                                            )}
-                                        </div>
-                                    ))}
-                                </>
-                            )}
-                        </div>
-                    )}
-                </section>
+                <MarketDataSearch apiBase={API}/>
             )}
 
             {/* TAB 3: PORTFOLIO */}
