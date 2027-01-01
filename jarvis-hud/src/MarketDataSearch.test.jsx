@@ -115,13 +115,16 @@ describe("MarketDataSearch", () => {
 
         const options = screen.getAllByRole("option");
         expect(options).toHaveLength(2);
-        expect(screen.getByText(/ALPHA_VANTAGE_API_KEY/)).toBeTruthy();
-        expect(screen.getByText(/FRED could not be reached/)).toBeTruthy();
+        expect(screen.getByText("Yahoo Finance (yfinance)")).toBeTruthy();
+        expect(screen.getByText("Alpha Vantage")).toBeTruthy();
+        expect(screen.queryByLabelText("Provider search status")).toBeNull();
+        expect(screen.queryByText(/ALPHA_VANTAGE_API_KEY|FRED could not be reached/)).toBeNull();
         expect(screen.queryByLabelText("Selected instrument details")).toBeNull();
         expect(String(fetchMock.mock.calls[0][0])).toContain("q=Apple");
 
         fireEvent.click(options[0]);
         await flushPromises();
+        expect(screen.queryByLabelText("Provider search status")).toBeNull();
         expect(screen.getByLabelText("Selected instrument details")).toBeTruthy();
         expect(screen.getByText("Current price")).toBeTruthy();
         expect(screen.getByText("Change (%)")).toBeTruthy();
@@ -180,10 +183,18 @@ describe("MarketDataSearch", () => {
         expect(screen.queryByText("Market cap")).toBeNull();
         expect(screen.queryByRole("img", {name: "1M price chart"})).toBeNull();
         expect(screen.getByText("Historical prices are unavailable.")).toBeTruthy();
+        expect(screen.getByText(/Data provider: CoinGecko/)).toBeTruthy();
     });
 
-    it("cancels a stale debounce and searches the final name query", async () => {
-        fetchMock.mockResolvedValue(jsonResponse({suggestions: [], sources: []}));
+    it("omits provider statuses and shows one empty state when there are no matches", async () => {
+        fetchMock.mockResolvedValue(jsonResponse({
+            suggestions: [],
+            sources: [
+                {id: "yahoo", name: "Yahoo Finance", status: "no_matches", count: 0},
+                {id: "alpha_vantage", name: "Alpha Vantage", status: "missing_credentials", count: 0, detail: "Set ALPHA_VANTAGE_API_KEY"},
+                {id: "fred", name: "FRED", status: "error", count: 0, detail: "FRED could not be reached"},
+            ],
+        }));
         render(<MarketDataSearch apiBase={apiBase}/>);
         const input = screen.getByRole("textbox", {name: "Search instruments"});
 
@@ -195,5 +206,8 @@ describe("MarketDataSearch", () => {
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(String(fetchMock.mock.calls[0][0])).toContain("q=apple");
+        expect(screen.getAllByText("No matching instruments found.")).toHaveLength(1);
+        expect(screen.queryByLabelText("Provider search status")).toBeNull();
+        expect(screen.queryByText(/Yahoo Finance:|Alpha Vantage:|FRED:|ALPHA_VANTAGE_API_KEY|could not be reached/)).toBeNull();
     });
 });

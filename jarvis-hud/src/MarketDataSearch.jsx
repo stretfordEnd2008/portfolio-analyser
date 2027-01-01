@@ -71,13 +71,6 @@ function quoteMetrics(quote) {
     return metrics;
 }
 
-function sourceStatusText(source) {
-    if (source.detail) return source.detail;
-    if (source.status === "matched") return `${source.count} suggestion${source.count === 1 ? "" : "s"}`;
-    if (source.status === "no_matches") return "No matches";
-    return source.status.replaceAll("_", " ");
-}
-
 export default function MarketDataSearch({apiBase}) {
     const [searchTerm, setSearchTerm] = useState("");
     const [searchResponse, setSearchResponse] = useState(null);
@@ -225,16 +218,7 @@ export default function MarketDataSearch({apiBase}) {
                 </div>
             )}
             {!instrument && searchResponse && searchResponse.suggestions.length === 0 && (
-                <p className="muted">No matching instruments were found. Provider coverage and identifiers vary.</p>
-            )}
-            {searchResponse?.sources?.length > 0 && (
-                <div className="market-data-provider-status" aria-label="Provider search status">
-                    {searchResponse.sources.map((source) => (
-                        <p className={source.status === "matched" ? "up" : source.status === "error" || source.status === "missing_credentials" ? "down" : "muted"} key={source.id}>
-                            <strong>{source.name}:</strong> {sourceStatusText(source)}
-                        </p>
-                    ))}
-                </div>
+                <p className="muted">No matching instruments found.</p>
             )}
 
             {instrument && (

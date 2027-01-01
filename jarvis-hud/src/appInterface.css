@@ -265,18 +265,6 @@ body {
   font-size: 0.75rem;
 }
 
-.market-data-provider-status {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
-  margin-top: 14px;
-}
-
-.market-data-provider-status p {
-  margin: 0;
-  font-size: 0.75rem;
-}
-
 .market-instrument-detail {
   margin-top: 24px;
   padding-top: 18px;
