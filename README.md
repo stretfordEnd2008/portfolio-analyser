@@ -80,3 +80,31 @@ cd jarvis-hud
 npm install
 npm run dev
 ```
+
+## Free Market Data
+
+Open **MARKET DATA** in the dashboard to query supported providers. The integrations are selected from direct, free-access data services listed or referenced in the [Market Data & Data Sources section of awesome-quant](https://github.com/stretfordEnd2008/awesome-quant#market-data--data-sources). The backend normalizes the latest observation and, where available, a short historical series. Existing Yahoo Finance (`yfinance`) support remains in place.
+
+| Source | Coverage in this app | Access and limitations |
+| :--- | :--- | :--- |
+| [Yahoo Finance](https://github.com/ranaroussi/yfinance) | Existing ticker support for stocks, ETFs, indices, FX, crypto, and commodity symbols | No API key. Unofficial interface; listing coverage, freshness, and delays are not guaranteed. |
+| [Alpha Vantage](https://www.alphavantage.co/documentation/) | Daily equity, FX, digital-currency, and selected commodity series (WTI, Brent, natural gas, copper, aluminum, wheat, corn, cotton, sugar, coffee, and its commodities index) | Free API key; standard allowance is 25 requests/day. Some realtime, intraday, and index data requires paid access. |
+| [CoinGecko](https://docs.coingecko.com/demo/reference/authentication) | Crypto spot reference prices by CoinGecko coin ID (for example, `bitcoin`) | Free Demo API key; documented rate limit is 100 requests/minute. This integration returns a spot quote, not a historical series. |
+| [FRED](https://fred.stlouisfed.org/docs/api/fred/series_observations.html) | Any available FRED observation series, including macroeconomic series, U.S. yields, and published FX rates (for example, `CPIAUCSL`, `DGS10`, `DFF`, or `DEXUSEU`) | Free registered API key. Observation frequency and release delay depend on the series; units are provider-defined. |
+| [New York Fed Markets Data](https://markets.newyorkfed.org/) | SOFR, EFFR, OBFR, TGCR, and BGCR reference-rate observations | No API key. Official published rates, not live or intraday quotes. |
+| [U.S. Treasury FiscalData](https://fiscaldata.treasury.gov/api-documentation/) | Treasury average interest rates (use a security description such as `Treasury Bills`) and official exchange rates (for example, `Canada-Dollar`) | No API key. Published government data; average borrowing rates are not secondary-market bond prices, and exchange-rate series are periodic rather than live. |
+
+Set credentials in the environment of the backend process; they are never sent to the browser:
+
+```bash
+export ALPHA_VANTAGE_API_KEY="your-free-key"
+export COINGECKO_API_KEY="your-free-demo-key"
+export FRED_API_KEY="your-free-key"
+uvicorn apiBackend:app --reload
+```
+
+Keys are only required for their corresponding provider; Yahoo Finance, New York Fed, and Treasury FiscalData work without keys. The **MARKET DATA** provider list indicates when a required key is missing. The backend API is available at `GET /api/market-data/providers` and `GET /api/market-data/quote?provider=yahoo&asset_class=equity&symbol=AAPL`.
+
+This adds useful coverage, not access to every exchange or instrument worldwide. Free APIs can change quotas and endpoints, symbols differ by provider, and no source here guarantees realtime prices. Individual bond trading prices, complete global futures/options books, and exhaustive exchange listings are not provided by these integrations. Review each provider's current API terms before use.
+
+Run the mocked provider tests with `python -m unittest discover -s tests -v`.
