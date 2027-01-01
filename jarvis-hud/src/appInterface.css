@@ -201,6 +201,19 @@ body {
   color: var(--text-muted);
 }
 
+.market-data-field {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 180px;
+}
+
+.market-data-field input,
+.market-data-field select {
+  margin-bottom: 0;
+}
+
 /* ---------- News Layout ---------- */
 .news-layout {
   display: grid;

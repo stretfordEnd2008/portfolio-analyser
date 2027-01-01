@@ -23,6 +23,7 @@ from bonds import router as bonds_router
 from india import router as india_router
 from analytics import router as analytics_router
 from riskAppetite import router as risk_appetite_router
+from market_data import router as market_data_router
 
 
 
@@ -57,6 +58,7 @@ app.include_router(india_router)
 app.include_router(analytics_router)
 
 app.include_router(risk_appetite_router)
+app.include_router(market_data_router)
 
 # Always lock files to the exact same folder as apiBackend.py
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
