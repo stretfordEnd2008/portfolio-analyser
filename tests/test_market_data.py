@@ -14,6 +14,8 @@ from market_data import (
     fetch_market_data,
     list_providers,
     market_data_quote,
+    market_data_search,
+    search_market_data,
 )
 
 
@@ -191,6 +193,57 @@ class MarketDataTests(unittest.TestCase):
             fetch_market_data("coingecko", "bitcoin", "equity")
         with self.assertRaises(MarketDataError):
             fetch_market_data("new_york_fed", "DGS10", "bond_rates")
+
+    @patch("market_data.fetch_market_data")
+    def test_search_queries_every_compatible_provider(self, fetch):
+        fetch.side_effect = lambda provider, symbol, asset_class, currency: {
+            "provider": provider,
+            "symbol": symbol,
+        }
+
+        result = search_market_data("AAPL", "equity")
+
+        requested = {call.args[0] for call in fetch.call_args_list}
+        self.assertEqual(requested, {"yahoo", "alpha_vantage"})
+        self.assertEqual(len(result["results"]), 2)
+        self.assertEqual(
+            {source["status"] for source in result["sources"]},
+            {"success"},
+        )
+
+    @patch("market_data.fetch_market_data")
+    def test_search_keeps_successes_with_missing_credentials_and_provider_errors(self, fetch):
+        def fetch_provider(provider, symbol, asset_class, currency):
+            if provider == "yahoo":
+                return {"provider": "Yahoo Finance", "symbol": symbol}
+            if provider == "alpha_vantage":
+                raise MarketDataError("Provider rate limit reached")
+            raise MissingCredentialError("Set COINGECKO_API_KEY to use this provider.")
+
+        fetch.side_effect = fetch_provider
+        result = search_market_data("bitcoin", "crypto")
+
+        self.assertEqual(len(result["results"]), 1)
+        self.assertEqual(result["results"][0]["provider"], "Yahoo Finance")
+        sources = {source["id"]: source for source in result["sources"]}
+        self.assertEqual(sources["yahoo"]["status"], "success")
+        self.assertEqual(sources["alpha_vantage"]["status"], "unavailable")
+        self.assertEqual(sources["coingecko"]["status"], "missing_credentials")
+        self.assertIn("COINGECKO_API_KEY", sources["coingecko"]["detail"])
+
+    @patch("market_data.search_market_data")
+    def test_search_route_returns_aggregated_results(self, search):
+        expected = {"results": [{"provider": "Yahoo Finance"}], "sources": []}
+        search.return_value = expected
+
+        self.assertEqual(market_data_search("AAPL", "equity", "USD"), expected)
+        search.assert_called_once_with("AAPL", "equity", "USD")
+
+    def test_search_route_rejects_an_empty_identifier(self):
+        with self.assertRaises(HTTPException) as response:
+            market_data_search(" ", "equity", "USD")
+
+        self.assertEqual(response.exception.status_code, 400)
 
     def test_api_route_exposes_actionable_status_codes(self):
         with patch.dict(os.environ, {}, clear=True):

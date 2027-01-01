@@ -1,6 +1,8 @@
 import json
+import logging
 import math
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from typing import Any, Dict, List
 from urllib.error import HTTPError, URLError
@@ -11,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 
 router = APIRouter(prefix="/api/market-data", tags=["market-data"])
+logger = logging.getLogger(__name__)
 HTTP_TIMEOUT_SECONDS = 12
 ALPHA_VANTAGE_URL = "https://www.alphavantage.co/query"
 COINGECKO_URL = "https://api.coingecko.com/api/v3"
@@ -447,6 +450,85 @@ def fetch_market_data(provider: str, symbol: str, asset_class: str,
     return _treasury_fiscaldata(symbol, asset_class)
 
 
+def search_market_data(symbol: str, asset_class: str,
+                       currency: str = "USD") -> Dict[str, Any]:
+    symbol = symbol.strip()
+    asset_class = asset_class.strip().lower()
+    currency = currency.strip().upper() or "USD"
+    if not symbol:
+        raise MarketDataRequestError("Enter a symbol or series ID.")
+
+    compatible = [
+        provider for provider in PROVIDERS
+        if asset_class in provider["asset_classes"]
+    ]
+    if not compatible:
+        raise MarketDataRequestError("No providers support this market type.")
+
+    results = []
+    sources = []
+    with ThreadPoolExecutor(max_workers=len(compatible)) as executor:
+        requests = [
+            (
+                provider,
+                executor.submit(
+                    fetch_market_data,
+                    provider["id"],
+                    symbol,
+                    asset_class,
+                    currency,
+                ),
+            )
+            for provider in compatible
+        ]
+        for provider, request in requests:
+            try:
+                results.append(request.result())
+                sources.append({
+                    "id": provider["id"],
+                    "name": provider["name"],
+                    "status": "success",
+                    "detail": None,
+                })
+            except MissingCredentialError as exc:
+                sources.append({
+                    "id": provider["id"],
+                    "name": provider["name"],
+                    "status": "missing_credentials",
+                    "detail": str(exc),
+                })
+            except MarketDataRequestError as exc:
+                sources.append({
+                    "id": provider["id"],
+                    "name": provider["name"],
+                    "status": "unsupported_identifier",
+                    "detail": str(exc),
+                })
+            except MarketDataError as exc:
+                sources.append({
+                    "id": provider["id"],
+                    "name": provider["name"],
+                    "status": "unavailable",
+                    "detail": str(exc),
+                })
+            except Exception:
+                logger.exception("Unexpected market-data provider failure: %s", provider["id"])
+                sources.append({
+                    "id": provider["id"],
+                    "name": provider["name"],
+                    "status": "error",
+                    "detail": "Provider request failed unexpectedly.",
+                })
+
+    return {
+        "symbol": symbol,
+        "asset_class": asset_class,
+        "currency": currency,
+        "results": results,
+        "sources": sources,
+    }
+
+
 @router.get("/providers")
 def list_providers():
     result = []
@@ -457,6 +539,18 @@ def list_providers():
         item["configured"] = bool(os.getenv(env_name)) if env_name else True
         result.append(item)
     return {"providers": result}
+
+
+@router.get("/search")
+def market_data_search(
+    symbol: str = Query(...),
+    asset_class: str = Query("equity"),
+    currency: str = Query("USD"),
+):
+    try:
+        return search_market_data(symbol, asset_class, currency)
+    except MarketDataRequestError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/quote")

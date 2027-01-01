@@ -105,17 +105,6 @@ MARKET_UNIVERSE = {
     "SHEL.L": "Shell",
 }
 
-PERIOD_TO_INTERVAL = {
-    "1d": "5m",
-    "5d": "15m",
-    "1mo": "1d",
-    "3mo": "1d",
-    "6mo": "1d",
-    "1y": "1d",
-    "5y": "1wk",
-    "max": "1mo",
-}
-
 COUNTRY_TO_GNEWS = {
     "germany": ("de", "DE", "DE:de"),
     "india": ("en-IN", "IN", "IN:en"),
@@ -436,33 +425,6 @@ def get_markets():
         quote = get_live_quote(ticker)
         result[ticker] = {**meta, **quote}
     return {"markets": result}
-
-
-@app.get("/api/chart/{ticker}")
-def get_stock_chart(ticker: str, period: str = "1mo"):
-    clean_period = period.lower() if period.lower() in PERIOD_TO_INTERVAL else "1mo"
-    if ISIN_REGEX.match(ticker.upper()):
-        return {"ticker": ticker, "period": clean_period, "points": []}
-    interval = PERIOD_TO_INTERVAL[clean_period]
-    try:
-        t = yf.Ticker(ticker)
-        hist = t.history(period=clean_period, interval=interval)
-        if hist.empty:
-            return {"ticker": ticker, "period": clean_period, "points": []}
-
-        points = []
-        for idx, row in hist.iterrows():
-            fmt = "%H:%M" if clean_period == "1d" else "%Y-%m-%d"
-            if clean_period == "5d":
-                fmt = "%m-%d %H:%M"
-            points.append({
-                "date": idx.strftime(fmt),
-                "close": round(float(row["Close"]), 4 if "=X" in ticker else 2),
-            })
-        return {"ticker": ticker, "period": clean_period, "points": points}
-    except Exception as e:
-        print(f"[CHART ERROR] {ticker}: {e}")
-        return {"ticker": ticker, "period": clean_period, "points": []}
 
 
 def _get_benchmark_ticker(symbol: str) -> str:

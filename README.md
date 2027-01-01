@@ -83,7 +83,7 @@ npm run dev
 
 ## Free Market Data
 
-Open **MARKET DATA** in the dashboard to query supported providers. The integrations are selected from direct, free-access data services listed or referenced in the [Market Data & Data Sources section of awesome-quant](https://github.com/stretfordEnd2008/awesome-quant#market-data--data-sources). The backend normalizes the latest observation and, where available, a short historical series. Existing Yahoo Finance (`yfinance`) support remains in place.
+Open **MARKET DATA** in the dashboard, choose a market type, and enter a symbol or series ID. The dashboard automatically checks every compatible provider and shows each source's result or its missing-key/provider-error status; one unavailable source does not hide successful results. Provider support and identifier formats vary, so results are not guaranteed for every input. The integrations are selected from direct, free-access data services listed or referenced in the [Market Data & Data Sources section of awesome-quant](https://github.com/stretfordEnd2008/awesome-quant#market-data--data-sources). The backend normalizes the latest observation and, where available, a short historical series. Existing Yahoo Finance (`yfinance`) support remains in place.
 
 | Source | Coverage in this app | Access and limitations |
 | :--- | :--- | :--- |
@@ -103,7 +103,7 @@ export FRED_API_KEY="your-free-key"
 uvicorn apiBackend:app --reload
 ```
 
-Keys are only required for their corresponding provider; Yahoo Finance, New York Fed, and Treasury FiscalData work without keys. The **MARKET DATA** provider list indicates when a required key is missing. The backend API is available at `GET /api/market-data/providers` and `GET /api/market-data/quote?provider=yahoo&asset_class=equity&symbol=AAPL`.
+Keys are only required for their corresponding provider; Yahoo Finance, New York Fed, and Treasury FiscalData work without keys. Search results report when a provider needs a key, but credentials remain in the backend environment and are never sent to the browser. The backend API is available at `GET /api/market-data/providers`, `GET /api/market-data/search?asset_class=equity&symbol=AAPL` for automatic compatible-provider search, and `GET /api/market-data/quote?provider=yahoo&asset_class=equity&symbol=AAPL` for an explicit single-provider quote.
 
 This adds useful coverage, not access to every exchange or instrument worldwide. Free APIs can change quotas and endpoints, symbols differ by provider, and no source here guarantees realtime prices. Individual bond trading prices, complete global futures/options books, and exhaustive exchange listings are not provided by these integrations. Review each provider's current API terms before use.
 
